@@ -36,6 +36,12 @@ func (p *Provider) Help() string {
     external_network:  "true" if service external network should be used.
     host_network:      "true" if service host IP and ports should be used.
 
+    The host endpoint will be searched in the following locations:
+
+      1. Use path from "host" argument option if provided.
+      2. Use DOCKER_HOST environment variable if set.
+      3. Use "unix:///var/run/docker.sock" by default.
+
     Note that if "external_network" is set to false (default), then the network name
     will be prefixed with the namespace name and an underscore. For example, if
     the namespace is "production" and the network is "frontend", then the network
@@ -63,6 +69,7 @@ func (p *Provider) Addrs(args map[string]string, l *log.Logger) ([]string, error
 
 	opts := []client.Opt{
 		client.WithHost(host),
+		client.WithHostFromEnv(),
 		client.WithAPIVersionNegotiation(),
 	}
 
