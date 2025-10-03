@@ -31,6 +31,7 @@ func (p *Provider) Help() string {
     type:             "service"
     namespace:        Namespace to search for services (defaults to "default").
     name:             Service name to search for.
+    label:            Label selector valut to filter services.
     network:          Network selector value to filter services (defaults to "{{namespace}}_default").
     host_network:     "true" if service host IP and ports should be used.
 `
@@ -128,31 +129,39 @@ func NodeAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]str
 func ServiceAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]string, error) {
 	ctx := context.Background()
 
+	filterArgs := filters.NewArgs()
+
 	namespace := args["namespace"]
+	service := args["name"]
 	if namespace == "" {
 		namespace = "default"
 	}
-
-	service := args["name"]
-	if service == "" {
-		return nil, fmt.Errorf("discover-dockerswarm: service name is required")
+	if service != "" {
+		service = fmt.Sprintf("%s_%s", namespace, service)
+		filterArgs.Add("service", service)
 	}
-	service = fmt.Sprintf("%s_%s", namespace, service)
+
+	label := args["label"]
+	if label != "" {
+		filterArgs.Add("label", label)
+	}
+
+	if service == "" && label == "" {
+		return nil, fmt.Errorf("discover-dockerswarm: either \"service\" name or \"label\" is required")
+	}
 
 	// List all tasks in the Docker Swarm's services.
 	tasks, err := cli.TaskList(ctx, types.TaskListOptions{
-		Filters: filters.NewArgs(
-			filters.Arg("service", service),
-		),
+		Filters: filterArgs,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("discover-dockerswarm: %s", err)
 	}
 
-	return TaskAddrs(tasks, args, l)
+	return ServiceTaskAddrs(tasks, args, l)
 }
 
-func TaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger) ([]string, error) {
+func ServiceTaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger) ([]string, error) {
 	var addrs []string
 
 	namespace := args["namespace"]
