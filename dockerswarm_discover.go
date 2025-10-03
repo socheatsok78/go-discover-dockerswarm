@@ -88,15 +88,15 @@ func (p *Provider) Addrs(args map[string]string, l *log.Logger) ([]string, error
 func NodeAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]string, error) {
 	ctx := context.Background()
 
-	filters := filters.NewArgs()
+	filterArgs := filters.NewArgs()
 
 	role := args["role"]
 	if role != "" {
-		filters.Add("role", role)
+		filterArgs.Add("role", role)
 	}
 
 	nodes, err := cli.NodeList(ctx, types.NodeListOptions{
-		Filters: filters,
+		Filters: filterArgs,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("discover-dockerswarm: %s", err)
