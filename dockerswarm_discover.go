@@ -26,6 +26,7 @@ func (p *Provider) Help() string {
 
     type:             "node"
     role:             "manager" or "worker" (defaults to "").
+    label:            Label selector valut to filter nodes.
 
     type:             "service"
     namespace:        Namespace to search for services (defaults to "default").
@@ -93,6 +94,11 @@ func NodeAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]str
 	role := args["role"]
 	if role != "" {
 		filterArgs.Add("role", role)
+	}
+
+	label := args["label"]
+	if label != "" {
+		filterArgs.Add("node.label", label)
 	}
 
 	nodes, err := cli.NodeList(ctx, types.NodeListOptions{
