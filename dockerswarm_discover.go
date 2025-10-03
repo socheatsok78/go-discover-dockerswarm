@@ -160,10 +160,10 @@ func ServiceAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]
 		return nil, fmt.Errorf("discover-dockerswarm: %s", err)
 	}
 
-	return TaskAddrs(tasks, args, l)
+	return TaskAddrs(cli, tasks, args, l)
 }
 
-func TaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger) ([]string, error) {
+func TaskAddrs(cli *client.Client, tasks []swarm.Task, args map[string]string, l *log.Logger) ([]string, error) {
 	var addrs []string
 
 	namespace := args["namespace"]
@@ -192,6 +192,21 @@ func TaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger) ([]str
 			continue
 		}
 
+		// If host_network is true, use the node IP address.
+		if args["host_network"] == "true" {
+			node, _, err := cli.NodeInspectWithRaw(context.Background(), task.NodeID)
+			if err != nil {
+				l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, cannot inspect node %q: %s", task.ID, task.NodeID, err)
+				continue
+			}
+			if slices.Contains(addrs, node.Status.Addr) {
+				continue
+			}
+			addrs = append(addrs, node.Status.Addr)
+			continue
+		}
+
+		// Use the overlay network IP address.
 		for _, network := range task.NetworksAttachments {
 			if network.Network.DriverState.Name != "overlay" {
 				l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, network %q not overlay", task.ID, network.Network.Spec.Name)
