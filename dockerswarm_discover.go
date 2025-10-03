@@ -132,10 +132,11 @@ func ServiceAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]
 	filterArgs := filters.NewArgs()
 
 	namespace := args["namespace"]
-	service := args["name"]
 	if namespace == "" {
 		namespace = "default"
 	}
+
+	service := args["name"]
 	if service != "" {
 		service = fmt.Sprintf("%s_%s", namespace, service)
 		filterArgs.Add("service", service)
@@ -170,12 +171,6 @@ func ServiceTaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger)
 		namespace = "default"
 	}
 
-	service := args["name"]
-	if service == "" {
-		return nil, fmt.Errorf("discover-dockerswarm: service name is required")
-	}
-	service = fmt.Sprintf("%s_%s", namespace, service)
-
 	networkSelector := args["network"]
 	if networkSelector == "" {
 		l.Printf("[DEBUG] discover-dockerswarm: using default network")
@@ -185,11 +180,12 @@ func ServiceTaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger)
 
 	for _, task := range tasks {
 		if task.Status.State != swarm.TaskStateRunning {
-			l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, not ready state", fmt.Sprintf("%s.%d.%s", service, task.Slot, task.ID))
+			l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, not running state", task.ID)
 			continue
 		}
 
 		if task.NetworksAttachments == nil {
+			l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, no network attachments", task.ID)
 			continue
 		}
 
