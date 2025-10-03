@@ -33,6 +33,7 @@ func (p *Provider) Help() string {
     name:             Service name to search for.
     label:            Label selector valut to filter services.
     network:          Network selector value to filter services (defaults to "{{namespace}}_default").
+    external_network: "true" if service external network should be used.
     host_network:     "true" if service host IP and ports should be used.
 `
 }
@@ -176,7 +177,9 @@ func TaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger) ([]str
 		l.Printf("[DEBUG] discover-dockerswarm: using default network")
 		networkSelector = "default"
 	}
-	networkSelector = fmt.Sprintf("%s_%s", namespace, networkSelector)
+	if args["external_network"] != "true" {
+		networkSelector = fmt.Sprintf("%s_%s", namespace, networkSelector)
+	}
 
 	for _, task := range tasks {
 		if task.Status.State != swarm.TaskStateRunning {
@@ -190,6 +193,10 @@ func TaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger) ([]str
 		}
 
 		for _, network := range task.NetworksAttachments {
+			if network.Network.DriverState.Name != "overlay" {
+				l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, network %q not overlay", task.ID, network.Network.Spec.Name)
+				continue
+			}
 			if network.Network.Spec.Name == networkSelector {
 				for _, addr := range network.Addresses {
 					addr = addr[:len(addr)-3] // Remove the subnet mask.
