@@ -150,6 +150,7 @@ func ServiceAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]
 
 	namespace := args["namespace"]
 	if namespace == "" {
+		l.Printf("[DEBUG] discover-dockerswarm: namespace not set, using default namespace")
 		namespace = "default"
 	}
 
@@ -166,6 +167,9 @@ func ServiceAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]
 
 	if service == "" && label == "" {
 		return nil, fmt.Errorf("discover-dockerswarm: either \"service\" name or \"label\" is required")
+	}
+	if service != "" && label != "" {
+		return nil, fmt.Errorf("discover-dockerswarm: mutually exclusive options: name and label")
 	}
 
 	// List all tasks in the Docker Swarm's services.
