@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/docker/docker/api/types"
@@ -179,36 +180,34 @@ func ServiceAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]
 }
 
 func TaskAddrs(cli *client.Client, tasks []swarm.Task, args map[string]string, l *log.Logger) ([]string, error) {
-	var addrs []string
+	hostNetwork := false
+	if v := args["host_network"]; v != "" {
+		var err error
+		hostNetwork, err = strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("discover-k8s: host_network must be boolean value: %s", err)
+		}
+	}
 
-	namespace := args["namespace"]
-	if namespace == "" {
-		l.Printf("[DEBUG] discover-dockerswarm: using default namespace")
-		namespace = "default"
+	externalNetwork := false
+	if v := args["external_network"]; v != "" {
+		var err error
+		externalNetwork, err = strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("discover-k8s: host_network must be boolean value: %s", err)
+		}
 	}
 
 	networkSelector := args["network"]
-	if networkSelector == "" {
-		l.Printf("[DEBUG] discover-dockerswarm: using default network")
-		networkSelector = "default"
+	if hostNetwork && networkSelector != "" {
+		return nil, fmt.Errorf("discover-dockerswarm: mutually exclusive options: network and host_network")
 	}
-	if args["external_network"] != "true" {
-		networkSelector = fmt.Sprintf("%s_%s", namespace, networkSelector)
-	}
+
+	var addrs []string
 
 	for _, task := range tasks {
-		if task.Status.State != swarm.TaskStateRunning {
-			l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, not running state", task.ID)
-			continue
-		}
-
-		if task.NetworksAttachments == nil {
-			l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, no network attachments", task.ID)
-			continue
-		}
-
 		// If host_network is true, use the node IP address.
-		if args["host_network"] == "true" {
+		if hostNetwork {
 			node, _, err := cli.NodeInspectWithRaw(context.Background(), task.NodeID)
 			if err != nil {
 				l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, cannot inspect node %q: %s", task.ID, task.NodeID, err)
@@ -221,14 +220,40 @@ func TaskAddrs(cli *client.Client, tasks []swarm.Task, args map[string]string, l
 			continue
 		}
 
+		// Use the service network IP address.
+		if networkSelector == "" {
+			l.Printf("[DEBUG] discover-dockerswarm: using default network")
+			networkSelector = "default"
+		}
+
+		if !externalNetwork {
+			namespace := task.Spec.ContainerSpec.Labels["com.docker.stack.namespace"]
+			networkSelector = fmt.Sprintf("%s_%s", namespace, networkSelector)
+		}
+
+		if task.Status.State != swarm.TaskStateRunning {
+			l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, not running state", task.ID)
+			continue
+		}
+
+		if task.NetworksAttachments == nil {
+			l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, no network attachments", task.ID)
+			continue
+		}
+
 		// Use the overlay network IP address.
 		for _, network := range task.NetworksAttachments {
 			if network.Network.DriverState.Name != "overlay" {
-				l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, network %q not overlay", task.ID, network.Network.Spec.Name)
+				l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, network %q not an overlay network", task.ID, network.Network.Spec.Name)
 				continue
 			}
 			if network.Network.Spec.Name == networkSelector {
 				for _, addr := range network.Addresses {
+					if addr == "" {
+						l.Printf("[DEBUG] discover-dockerswarm: ignoring task %q, network %q has no address", task.ID, network.Network.Spec.Name)
+						continue
+					}
+
 					addr = addr[:len(addr)-3] // Remove the subnet mask.
 					if slices.Contains(addrs, addr) {
 						continue
