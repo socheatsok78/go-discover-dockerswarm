@@ -32,9 +32,17 @@ func (p *Provider) Help() string {
     namespace:         Namespace to search for services (defaults to "default").
     name:              Service name to search for.
     label:             Label selector value to filter services.
-    network:           Network selector value to filter services (defaults to "{{namespace}}_default").
+    network:           Network selector value to filter services
     external_network:  "true" if service external network should be used.
     host_network:      "true" if service host IP and ports should be used.
+
+    Note that if "external_network" is set to false (default), then the network name
+    will be prefixed with the namespace name and an underscore. For example, if
+    the namespace is "production" and the network is "frontend", then the network
+    name used to filter services will be "production_frontend".
+
+    Note that if "host_network" is set to true, then only service that have
+    a HostIP available will be selected.
 `
 }
 
