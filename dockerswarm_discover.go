@@ -159,10 +159,10 @@ func ServiceAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]
 		return nil, fmt.Errorf("discover-dockerswarm: %s", err)
 	}
 
-	return ServiceTaskAddrs(tasks, args, l)
+	return TaskAddrs(tasks, args, l)
 }
 
-func ServiceTaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger) ([]string, error) {
+func TaskAddrs(tasks []swarm.Task, args map[string]string, l *log.Logger) ([]string, error) {
 	var addrs []string
 
 	namespace := args["namespace"]
