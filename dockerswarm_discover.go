@@ -31,7 +31,7 @@ func (p *Provider) Help() string {
 
     type:              "service"
     namespace:         Namespace to search for services (defaults to "default").
-    name:              Service name to search for.
+    service:           Service name to search for.
     label:             Label selector value to filter services.
     network:           Network selector value to filter services
     external_network:  "true" if service external network should be used.
@@ -42,6 +42,9 @@ func (p *Provider) Help() string {
       1. Use path from "host" argument option if provided.
       2. Use DOCKER_HOST environment variable if set.
       3. Use "unix:///var/run/docker.sock" by default.
+
+    Note that either "service" or "label" is required when "type" is set to "service".
+    The "service" and "label" options are mutually exclusive.
 
     Note that if "external_network" is set to false (default), then the network name
     will be prefixed with the namespace name and an underscore. For example, if
@@ -154,11 +157,14 @@ func ServiceAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]
 		namespace = "default"
 	}
 
-	service := args["name"]
+	service := args["service"]
 	if service != "" {
 		service = fmt.Sprintf("%s_%s", namespace, service)
 		filterArgs.Add("service", service)
 	}
+
+	// The service service or label is mutually exclusive.
+	// If both are set, return an error.
 
 	label := args["label"]
 	if label != "" {
@@ -169,7 +175,7 @@ func ServiceAddrs(cli *client.Client, args map[string]string, l *log.Logger) ([]
 		return nil, fmt.Errorf("discover-dockerswarm: either \"service\" name or \"label\" is required")
 	}
 	if service != "" && label != "" {
-		return nil, fmt.Errorf("discover-dockerswarm: mutually exclusive options: name and label")
+		return nil, fmt.Errorf("discover-dockerswarm: mutually exclusive options: service and label")
 	}
 
 	// List all tasks in the Docker Swarm's services.
